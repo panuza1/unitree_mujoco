@@ -21,6 +21,13 @@ class H1InspireModelTest(unittest.TestCase):
                 path = ROOT / f"unitree_robots/{robot}/scene_inspire_fixed.xml"
                 model = mujoco.MjModel.from_xml_path(str(path))
                 data = mujoco.MjData(model)
+                pelvis = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
+                self.assertEqual(model.body_parentid[pelvis], 0)
+                self.assertEqual(model.body_dofnum[pelvis], 0)
+                initial_pelvis = model.body_pos[pelvis].copy()
+                for _ in range(1000):
+                    mujoco.mj_step(model, data)
+                np.testing.assert_allclose(data.xpos[pelvis], initial_pelvis, atol=1e-10)
                 self.assertEqual(model.nu, actuators)
                 self.assertEqual(model.neq, 12)
                 names = [mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_ACTUATOR, i)

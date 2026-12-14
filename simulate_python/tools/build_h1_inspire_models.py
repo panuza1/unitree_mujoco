@@ -20,9 +20,16 @@ def build(robot, source, meshdir, left_parent, right_parent):
     pelvis = root.find(".//body[@name='pelvis']")
     if pelvis is None:
         pelvis = root.find(".//body[@name='pelvis_link']")
-    for joint in list(pelvis.findall("joint")):
-        if joint.get("type") == "free" or joint.get("name") == "floating_base_joint":
+    for joint in list(pelvis):
+        if joint.tag == "freejoint" or (
+            joint.tag == "joint"
+            and (joint.get("type") == "free" or joint.get("name") == "floating_base_joint")
+        ):
             pelvis.remove(joint)
+    # A keyframe carrying free-base coordinates is invalid once the base is welded.
+    keyframe = root.find("keyframe")
+    if keyframe is not None:
+        root.remove(keyframe)
     asset = root.find("asset")
     for side, parent_name in (("left", left_parent), ("right", right_parent)):
         meshes, hand = load_hand(side)
@@ -61,8 +68,18 @@ def build(robot, source, meshdir, left_parent, right_parent):
     tree.write(model_path)
     scene = ET.Element("mujoco", {"model": f"{robot}_inspire_fixed_scene"})
     ET.SubElement(scene, "include", {"file": model_path.name})
+    ET.SubElement(scene, "statistic", {"center": "0 0 0.5", "extent": "2.0"})
+    visual = ET.SubElement(scene, "visual")
+    ET.SubElement(visual, "headlight", {"diffuse": "0.6 0.6 0.6", "ambient": "0.3 0.3 0.3", "specular": "0 0 0"})
+    ET.SubElement(visual, "rgba", {"haze": "0.15 0.25 0.35 1"})
+    ET.SubElement(visual, "global", {"azimuth": "-130", "elevation": "-20"})
+    asset = ET.SubElement(scene, "asset")
+    ET.SubElement(asset, "texture", {"type": "skybox", "builtin": "gradient", "rgb1": "0.3 0.5 0.7", "rgb2": "0 0 0", "width": "512", "height": "3072"})
+    ET.SubElement(asset, "texture", {"type": "2d", "name": "groundplane", "builtin": "checker", "mark": "edge", "rgb1": "0.2 0.3 0.4", "rgb2": "0.1 0.2 0.3", "markrgb": "0.8 0.8 0.8", "width": "300", "height": "300"})
+    ET.SubElement(asset, "material", {"name": "groundplane", "texture": "groundplane", "texuniform": "true", "texrepeat": "5 5", "reflectance": "0.2"})
     world = ET.SubElement(scene, "worldbody")
-    ET.SubElement(world, "geom", {"name": "floor", "type": "plane", "size": "0 0 0.05"})
+    ET.SubElement(world, "light", {"pos": "0 0 1.5", "dir": "0 0 -1", "directional": "true"})
+    ET.SubElement(world, "geom", {"name": "floor", "type": "plane", "size": "0 0 0.05", "material": "groundplane"})
     ET.indent(scene, space="  ")
     ET.ElementTree(scene).write(ROOT / "unitree_robots" / robot / "scene_inspire_fixed.xml")
 

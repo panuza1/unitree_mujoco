@@ -31,7 +31,7 @@ class H1InspireDDSTest(unittest.TestCase):
      cmd_pub.Write(cmd)
      hand_pub.Write(MotorCmds_(cmds=[MotorCmd_(mode=1,q=0.0 if i==0 else 1.0,dq=0.,tau=0.,kp=1.,kd=.05,reserve=[0,0,0]) for i in range(12)]))
      deadline=time.monotonic()+3
-     while time.monotonic()<deadline and (states[-1].motor_state[arm_slot].q<.05 or hands[-1].states[0].q>.8):time.sleep(.02)
+     while time.monotonic()<deadline and (not states or not hands or len(states[-1].motor_state)<=arm_slot or not hands[-1].states or states[-1].motor_state[arm_slot].q<.05 or hands[-1].states[0].q>.8):time.sleep(.02)
      self.assertGreater(states[-1].motor_state[arm_slot].q,.05,"arm DDS command did not affect joint")
      self.assertEqual(len(hands[-1].states),12)
      self.assertLess(hands[-1].states[0].q,.8,"right pinky Inspire DDS channel did not respond")
