@@ -1,0 +1,6 @@
+<mujoco model="h1_inspire_fixed_scene">
+  <include file="h1_inspire_fixed.xml" />
+  <worldbody>
+    <geom name="floor" type="plane" size="0 0 0.05" />
+  </worldbody>
+</mujoco>

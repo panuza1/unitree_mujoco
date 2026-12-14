@@ -245,3 +245,50 @@ Inspire hand STL meshes are copied into `unitree_robots/g1/meshes/` from `xr_tel
 - [ ] Sim2Real: drop `--sim`, set DDS domain 0 + robot network interface
 - [ ] Tune hand mount transform after first Quest session
 - [ ] Add `--no_g1_state_pub`-style DDS isolation if multicast issues appear (see `unitree_sim_isaaclab/CODEX_CONTEXT.md`)
+# H1 and H1-2 Inspire simulation
+
+This feature branch adds fixed-base RH56 scenes and a DDS bridge:
+
+- `unitree_robots/h1/scene_inspire_fixed.xml` (H1 `unitree_go`, 20 body slots)
+- `unitree_robots/h1_2/scene_inspire_fixed.xml` (H1-2 `unitree_hg`, 35 DDS slots)
+- Inspire commands/state use `unitree_go` `MotorCmds_`/`MotorStates_` on
+  `rt/inspire/cmd` and `rt/inspire/state`; hand channels 0–5 are right and 6–11
+  are left.
+- The bridge maps body state and commands through explicit DDS slot to joint
+  name tables. It resolves MuJoCo actuator IDs by joint name, so it does not
+  depend on actuator order matching DDS order.
+- Domain 1 and `lo` are the simulation defaults. The models weld the pelvis to
+  the world and do not implement locomotion.
+
+Regenerate both model files from the checked-in H1/H1-2 models and the
+existing G1 Inspire assets with:
+
+```bash
+python3 simulate_python/tools/build_h1_inspire_models.py
+```
+
+Install CycloneDDS and `unitree_sdk2_python` as described in the repository
+README, then run one simulator per DDS domain:
+
+```bash
+python3 simulate_python/h1_inspire_sim.py --robot H1 --interface lo --domain 1
+python3 simulate_python/h1_inspire_sim.py --robot H1_2 --interface lo --domain 1
+```
+
+Run finite headless startup checks with:
+
+```bash
+python3 simulate_python/h1_inspire_sim.py --robot H1 --headless --steps 100
+python3 simulate_python/h1_inspire_sim.py --robot H1_2 --headless --steps 100
+```
+
+Hardware independent model and loopback DDS checks:
+
+```bash
+python3 -m unittest simulate_python.test.test_h1_inspire_models simulate_python.test.test_h1_inspire_dds
+```
+
+The DDS integration test starts each simulator, sends a robot-specific low
+command and all 12 hand channels, and checks arm position feedback and right /
+left Inspire state. Physical Quest, VRTRIX, RH56 installation, and robot safety
+validation remain outside simulation testing.
