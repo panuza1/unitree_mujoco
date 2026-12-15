@@ -7,7 +7,6 @@ import threading
 import numpy as np
 import mujoco
 from unitree_sdk2py.core.channel import ChannelPublisher, ChannelSubscriber
-from unitree_sdk2py.utils.thread import RecurrentThread
 from unitree_sdk2py.utils.crc import CRC
 from unitree_sdk2py.idl.unitree_go.msg.dds_ import LowCmd_ as GoCmd, LowState_ as GoState, MotorCmds_, MotorStates_
 from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowCmd_ as HgCmd, LowState_ as HgState
@@ -40,8 +39,17 @@ class H1InspireBridge:
   self.hand_pub=ChannelPublisher('rt/inspire/state',MotorStates_); self.hand_pub.Init()
   self.sub=ChannelSubscriber('rt/lowcmd',cmdtype); self.sub.Init(self.on_cmd,10)
   self.hand_sub=ChannelSubscriber('rt/inspire/cmd',MotorCmds_); self.hand_sub.Init(self.on_hand,10)
-  self.thread=RecurrentThread(interval=.004,target=self.publish,name='h1_lowstate');self.thread.Start()
-  self.hand_thread=RecurrentThread(interval=.01,target=self.publish_hand,name='h1_handstate');self.hand_thread.Start()
+  self.stop_event=threading.Event(); self.lowstate_publish_count=0; self.hand_publish_count=0
+  self.lowstate_thread=threading.Thread(target=self._publish_loop,args=(self.publish,.004,'lowstate_publish_count'),name='h1_lowstate',daemon=True)
+  self.hand_thread=threading.Thread(target=self._publish_loop,args=(self.publish_hand,.01,'hand_publish_count'),name='h1_handstate',daemon=True)
+  self.lowstate_thread.start();self.hand_thread.start()
+ def _publish_loop(self, publish, interval, counter):
+  while not self.stop_event.is_set():
+   try:
+    publish();setattr(self,counter,getattr(self,counter)+1)
+   except Exception as exc:
+    print(f"[H1InspireBridge] {publish.__name__} failed: {exc}")
+   self.stop_event.wait(interval)
  def on_cmd(self,msg):
   with self.lock:
    for i in range(min(self.count,len(msg.motor_cmd))):
@@ -67,6 +75,10 @@ class H1InspireBridge:
   self.pub.Write(self.state)
  def publish_hand(self):
   with self.data_lock:q=self.data.qpos[self.hand_q].copy()
-  for i,(lo,hi) in enumerate(HAND_RANGES):self.hand_state.states[i].q=float(np.clip((hi-q[i])/(hi-lo),0,1))
+  for i,(lo,hi) in enumerate(HAND_RANGES):
+   self.hand_state.states[i].q=float(np.clip((hi-q[i])/(hi-lo),0,1));self.hand_state.states[i].lost=0
   self.hand_pub.Write(self.hand_state)
- def close(self):self.thread.Wait(1.);self.hand_thread.Wait(1.)
+ def close(self):
+  self.stop_event.set()
+  self.lowstate_thread.join(1.);self.hand_thread.join(1.)
+  self.sub.Close();self.hand_sub.Close();self.pub.Close();self.hand_pub.Close()

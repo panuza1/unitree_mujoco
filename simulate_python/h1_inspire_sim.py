@@ -15,13 +15,14 @@ def main():
  model=mujoco.MjModel.from_xml_path(str(SCENES[a.robot]));data=mujoco.MjData(model);model.opt.timestep=.002;lock=threading.Lock();stop=threading.Event()
  viewer=None if a.headless else mujoco.viewer.launch_passive(model,data)
  ChannelFactoryInitialize(a.domain,a.interface);bridge=H1InspireBridge(model,data,lock,a.robot);print(f"{a.robot} DDS bridge: domain={a.domain} interface={a.interface}; rt/lowcmd, rt/lowstate, rt/inspire/cmd, rt/inspire/state")
- steps=0
+ steps=0; next_viewer_sync=time.monotonic()
  try:
   while not stop.is_set() and (viewer is None or viewer.is_running()):
    start=time.perf_counter()
    with lock:bridge.update_ctrl();mujoco.mj_step(model,data)
-   if viewer:
+   if viewer and time.monotonic()>=next_viewer_sync:
     with lock:viewer.sync()
+    next_viewer_sync=time.monotonic()+.02
    steps+=1
    if a.steps and steps>=a.steps:break
    remain=model.opt.timestep-(time.perf_counter()-start)

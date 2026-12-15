@@ -66,6 +66,37 @@ python g1_inspire_sim.py                 # viewer + DDS domain 1
 
 See [G1_INSPIRE_TELEOP.md](./G1_INSPIRE_TELEOP.md) for the full Quest / xr_teleoperate stack.
 
+### Option D: fixed-base H1 / H1-2 + Inspire bridge
+
+Run exactly one fixed-base model on loopback DDS domain 1:
+
+```bash
+python3 simulate_python/h1_inspire_sim.py --robot H1 --interface lo --domain 1
+# or
+python3 simulate_python/h1_inspire_sim.py --robot H1_2 --interface lo --domain 1
+```
+
+For a headless finite run, add `--headless --steps 1000`. The bridge publishes
+`rt/lowstate` and `rt/inspire/state` continuously, subscribes to
+`rt/lowcmd` and `rt/inspire/cmd`, and publishes simulated Inspire motor lost
+counters as zero. Viewer sync runs at 50 Hz under the MuJoCo data lock; the DDS
+state publisher copies state under that lock and writes DDS after releasing it.
+Keep the base fixed and do not run this on a hardware DDS interface.
+
+From this repository, run the verified model and DDS checks with:
+
+```bash
+PYTHONPATH=../unitree_sdk2_python python3 -m unittest \
+  simulate_python.test.test_h1_inspire_models \
+  simulate_python.test.test_h1_inspire_dds -v
+```
+
+The integration check runs H1 and H1-2 separately, sends a body arm target
+alongside a synthetic VRTRIX UDP finger sample to port 5005, validates both feedback topics
+and motor responses, then checks both production arm-controller watchdogs.
+Quest rendering and physical VRTRIX sender output require their devices and
+are not covered by this headless test.
+
 ### Humanoid tip (elastic band)
 
 For H1/G1 standing init, enable the virtual hoist (`enable_elastic_band`), then in the viewer:
